@@ -14,7 +14,7 @@ On a self-hosted Activepieces, open **Platform Admin > Catalogue > Pieces**, cho
 
 Older versions have the same button under **Settings > My Pieces**. Activepieces' [community pieces guide](https://www.activepieces.com/docs/build-pieces/sharing-pieces/community) has the details.
 
-To install from a file instead, download the `.tgz` from this repository's releases and upload it on the same screen.
+To install from a file instead, run `npm pack @zebracat/piece-zebracat` and upload the `.tgz` on the same screen.
 
 ## Connect your account
 
