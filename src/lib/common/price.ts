@@ -29,7 +29,8 @@ export function checkPrice(quote: Quote | undefined, maxUsd: number): { ok: bool
   if (!quote.sufficient) {
     return { ok: false, reason: `Your API balance does not cover $${quote.usd}. Top it up at ${KEY_PAGE}.` };
   }
-  if (cents > Math.round(maxUsd * 100)) {
+  // The limit rounds down, so a limit of $2.999 never lets a $3.00 video through.
+  if (cents > Math.floor(maxUsd * 100 + 1e-9)) {
     return { ok: false, reason: `The price, $${quote.usd}, is over your limit of $${maxUsd.toFixed(2)}.` };
   }
   return { ok: true };

@@ -102,6 +102,11 @@ test('create stops at the plan and estimate is a dry run', async () => {
   assert.equal(calls[1].body.dry_run, true);
 });
 
+test('the price limit rounds down, never up', () => {
+  assert.equal(zc.checkPrice({ ...goodQuote, usd: '3.00' }, 2.999).ok, false);
+  assert.equal(zc.checkPrice({ ...goodQuote, usd: '2.30' }, 2.3).ok, true);
+});
+
 test('errors read in plain words', () => {
   assert.match(zc.describeError(401, {}), /did not accept this API key/);
   assert.match(zc.describeError(402, { topup_url: 'https://x.test/top' }), /https:\/\/x\.test\/top/);
