@@ -6,15 +6,14 @@ API reference: [docs.zebracat.ai](https://docs.zebracat.ai)
 
 ## Install
 
-On a self-hosted Activepieces, open **Platform Admin > Catalogue > Pieces**, choose **Install Piece**, pick the npm registry and enter:
+The piece is coming to npm soon. Until then, build the package from GitHub (Node.js 20 or newer) and install it as a file on a self-hosted Activepieces:
 
+```bash
+git clone https://github.com/zebracatai/activepieces-piece-zebracat.git
+cd activepieces-piece-zebracat && npm ci && npm pack
 ```
-@zebracat/piece-zebracat
-```
 
-Older versions have the same button under **Settings > My Pieces**. Activepieces' [community pieces guide](https://www.activepieces.com/docs/build-pieces/sharing-pieces/community) has the details.
-
-To install from a file instead, run `npm pack @zebracat/piece-zebracat` and upload the `.tgz` on the same screen.
+That makes `zebracat-piece-zebracat-<version>.tgz`. Open **Platform Admin > Catalogue > Pieces**, choose **Install Piece**, pick the packed archive (.tgz) option, enter the name `@zebracat/piece-zebracat` and the version from the file name, and upload the file. Older versions have the same button under **Settings > My Pieces**. Activepieces' [community pieces guide](https://www.activepieces.com/docs/build-pieces/sharing-pieces/community) has the details.
 
 ## Connect your account
 
