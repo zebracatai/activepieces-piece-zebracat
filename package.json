@@ -1,0 +1,41 @@
+{
+  "name": "@zebracat/piece-zebracat",
+  "version": "0.1.0",
+  "description": "Zebracat piece for Activepieces: an AI video generator API for text to video, with a price check before anything is made.",
+  "keywords": [
+    "activepieces",
+    "activepieces-piece",
+    "zebracat",
+    "ai video generator",
+    "text to video",
+    "faceless youtube automation"
+  ],
+  "homepage": "https://www.zebracat.ai?utm_source=activepieces&utm_medium=referral&utm_campaign=dev-listings",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/zebracatai/activepieces-piece-zebracat.git"
+  },
+  "bugs": "https://github.com/zebracatai/activepieces-piece-zebracat/issues",
+  "license": "MIT",
+  "author": "Zebracat <info@zebracat.ai>",
+  "main": "./src/index.js",
+  "files": [
+    "src/index.js",
+    "logo.svg",
+    "README.md"
+  ],
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "build": "node build.mjs",
+    "test": "node --test test/*.test.mjs",
+    "prepack": "npm run typecheck && npm run build"
+  },
+  "devDependencies": {
+    "@activepieces/pieces-common": "0.12.5",
+    "@activepieces/pieces-framework": "0.32.0",
+    "@activepieces/shared": "0.95.1",
+    "@types/node": "^22.20.8",
+    "esbuild": "^0.25.12",
+    "typescript": "5.6.3"
+  }
+}
