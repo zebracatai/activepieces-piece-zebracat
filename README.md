@@ -54,7 +54,7 @@ A video from every new row in a sheet, made only after the price is checked:
 1. **Google Sheets > New Row**: a row with a topic.
 2. **Zebracat > Create Video**: brief from the topic column, vertical, 30 seconds.
 3. **Zebracat > Wait for Video**: until the plan is ready.
-4. **Zebracat > Generate Video**: price limit 3 (US dollars).
+4. **Zebracat > Generate Video**: a price limit in US dollars, such as 30. The plan says what this video costs; above the limit nothing is made.
 5. A second flow starts on **Zebracat > Video Completed** and sends `data.video_url` wherever it should go: Slack, Drive, YouTube.
 
 Rendering can take longer than a flow's time limit (10 minutes by default on self-hosted), so the Video Completed trigger is the safer way to pick up the finished MP4.
@@ -75,7 +75,7 @@ npm pack        # the .tgz Activepieces installs
 - [API docs](https://docs.zebracat.ai)
 - [Zebracat API page](https://www.zebracat.ai/api?utm_source=activepieces&utm_medium=referral&utm_campaign=dev-listings)
 
-Questions: info@zebracat.ai
+Questions: support@zebracat.ai
 
 ## License
 
