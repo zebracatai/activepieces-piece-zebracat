@@ -171,6 +171,61 @@ for (const [name, auth, quote, limits, message] of [
   });
 }
 
+// The API's answer for a plan with no per-scene price: 0 credits, whether the video is free or its price is not known yet.
+const zeroQuote = (media_type, seconds, key = false) => ({
+  pool: key ? 'api_dollar' : 'account',
+  credits: 0,
+  credit_part: 'AIVF',
+  usd: key ? '0.00' : null,
+  basis: 'estimate',
+  breakdown: [],
+  available: 400,
+  sufficient: true,
+  why: 'The price follows when Generate writes the screenplay.',
+  plan: { rev: 3, media_type, audio_mode: null, seconds, quality: null, model: null, priced_model: null, alternatives: null, provisional: true },
+});
+
+for (const [who, auth, limits, key] of [
+  ['account', account, { max_credits: 500 }, false],
+  ['key', 'sk-test', { max_usd: 5 }, true],
+]) {
+  for (const [name, quote, message] of [
+    ['an AI video of unknown length quoted at 0', zeroQuote('ai_video', null, key), /no price yet.*Length \(seconds\)/],
+    ['an AI video quoted at 0 with a length', zeroQuote('ai_video', 30, key), /no price yet/],
+    ['motion graphics of unknown length quoted at 0', zeroQuote('motion_graphics', null, key), /no price yet/],
+    ['a 3D animation of unknown length quoted at 0', zeroQuote('animation_3d', null, key), /no price yet/],
+    ['a balance that could not be read', { ...(key ? goodQuote : accountQuote), available: null, sufficient: null }, /could not read your/],
+  ]) {
+    test(`generate refuses and spends nothing: ${who}, ${name}`, async () => {
+      const calls = stub({
+        'GET /videos/v1': planReady,
+        'GET /videos/v1/quote': quote,
+        'POST /videos/v1/generate': { task_id: 'v1', phase: 'generating' },
+      });
+      await assert.rejects(
+        zc.generateVideo.run({ auth, propsValue: { video_id: 'v1', ...limits } }),
+        (error) => message.test(error.message) && /Nothing was spent/.test(error.message),
+      );
+      assert.equal(calls.filter((call) => call.method === 'POST').length, 0);
+    });
+  }
+
+  for (const [name, quote] of [
+    ['a stock video', zeroQuote('stock', null, key)],
+    ['motion graphics paid by the free video', zeroQuote('motion_graphics', 30, key)],
+  ]) {
+    test(`generate still makes a video that costs 0: ${who}, ${name}`, async () => {
+      const calls = stub({
+        'GET /videos/v1': planReady,
+        'GET /videos/v1/quote': quote,
+        'POST /videos/v1/generate': { task_id: 'v1', phase: 'generating' },
+      });
+      await zc.generateVideo.run({ auth, propsValue: { video_id: 'v1', ...limits } });
+      assert.equal(calls.filter((call) => call.method === 'POST').length, 1);
+    });
+  }
+}
+
 for (const [name, status, body, message] of [
   ['ended', 401, {}, /sign-in has ended/],
   ['out of credits', 402, { reason: 'insufficient_credits', upgrade_url: 'https://x.test/up' }, /credits do not cover this.*x\.test\/up/],
