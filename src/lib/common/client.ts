@@ -5,8 +5,10 @@ import {
   type HttpMessageBody,
 } from '@activepieces/pieces-common';
 
-export const BASE_URL = 'https://api.zebracat.ai/api/v1/public';
+export const API_HOST = 'https://api.zebracat.ai';
+export const BASE_URL = `${API_HOST}/api/v1/public`;
 export const KEY_PAGE = 'https://studio.zebracat.ai/developers';
+export const UPGRADE_PAGE = 'https://studio.zebracat.ai/upgrade';
 export const LIFECYCLE_DOCS = 'https://api.zebracat.ai/docs/guides/video-lifecycle';
 export const WEBHOOK_DOCS = 'https://api.zebracat.ai/docs/guides/webhooks';
 
@@ -22,8 +24,34 @@ export function apiKeyOf(auth: unknown): string {
   return '';
 }
 
-export function describeError(status: number, body: unknown): string {
+export function isAccount(auth: unknown): auth is { access_token: string } {
+  return Boolean(auth && typeof auth === 'object' && 'access_token' in auth);
+}
+
+export function authHeaders(auth: unknown): Record<string, string> {
+  return isAccount(auth) ? { Authorization: `Bearer ${auth.access_token}` } : { 'X-API-KEY': apiKeyOf(auth) };
+}
+
+function describeAccountError(status: number, data: Record<string, unknown>): string | undefined {
+  if (status === 401) {
+    return 'Your Zebracat sign-in has ended. Open the connection in Activepieces and connect it again.';
+  }
+  if (status === 402) {
+    const upgrade = typeof data['upgrade_url'] === 'string' ? data['upgrade_url'] : UPGRADE_PAGE;
+    return data['reason'] === 'plan_limit'
+      ? `Your Zebracat plan does not include this. See the plans at ${upgrade}.`
+      : `Your Zebracat plan credits do not cover this. Get more at ${upgrade}.`;
+  }
+  if (status === 403 && data['code'] === 'insufficient_scope') {
+    return 'This Zebracat sign-in is not allowed to do this. Connect it again with every permission selected, or use an API key.';
+  }
+  return undefined;
+}
+
+export function describeError(status: number, body: unknown, account = false): string {
   const data = (body && typeof body === 'object' ? body : {}) as Record<string, unknown>;
+  const accountError = account ? describeAccountError(status, data) : undefined;
+  if (accountError) return accountError;
   if (status === 401) {
     return `Zebracat did not accept this API key. Make a new key at ${KEY_PAGE} and update the connection.`;
   }
@@ -60,7 +88,7 @@ export async function zebracatCall<T extends HttpMessageBody = Record<string, un
     const response = await httpClient.sendRequest<T>({
       method,
       url: `${BASE_URL}${path}`,
-      headers: { 'X-API-KEY': apiKeyOf(auth), ...(headers ?? {}) },
+      headers: { ...authHeaders(auth), ...(headers ?? {}) },
       queryParams,
       body,
     });
@@ -68,7 +96,7 @@ export async function zebracatCall<T extends HttpMessageBody = Record<string, un
   } catch (error) {
     if (error instanceof HttpError) {
       const status = error.response.status;
-      const wrapped = new Error(describeError(status, error.response.body));
+      const wrapped = new Error(describeError(status, error.response.body, isAccount(auth)));
       (wrapped as Error & { status?: number }).status = status;
       throw wrapped;
     }

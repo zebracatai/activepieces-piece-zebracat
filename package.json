@@ -1,6 +1,6 @@
 {
   "name": "@zebracat/piece-zebracat",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Zebracat piece for Activepieces: an AI video generator API for text to video, with a price check before anything is made.",
   "keywords": [
     "activepieces",
@@ -22,7 +22,8 @@
   "files": [
     "src/index.js",
     "logo.svg",
-    "README.md"
+    "README.md",
+    "CHANGELOG.md"
   ],
   "scripts": {
     "typecheck": "tsc --noEmit",
