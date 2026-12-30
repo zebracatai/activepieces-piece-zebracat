@@ -52,6 +52,141 @@ test('the API key is read in both connection shapes', () => {
   assert.equal(zc.apiKeyOf(undefined), '');
 });
 
+const account = { type: 'OAUTH2', access_token: 'zoa-test', data: {} };
+const accountQuote = { pool: 'account', credits: 120, usd: null, available: 400, sufficient: true };
+
+function refuse(status, body) {
+  zc.httpClient.sendRequest = async () => {
+    throw new zc.HttpError(undefined, { response: { status, data: body }, message: 'refused' });
+  };
+}
+
+test('the API key comes first and is unchanged; the account sign-in is second', () => {
+  const [key, oauth, ...others] = piece.metadata().auth;
+  assert.equal(others.length, 0);
+  assert.equal(key.type, 'SECRET_TEXT');
+  assert.equal(key.displayName, 'API Key');
+  assert.equal(oauth.type, 'OAUTH2');
+  assert.equal(piece.metadata().minimumSupportedRelease, '0.93.0');
+});
+
+test('the account sign-in uses PKCE and lets each install register itself', () => {
+  const oauth = piece.metadata().auth[1];
+  assert.equal(oauth.pkce, true);
+  assert.equal(oauth.pkceMethod, 'S256');
+  assert.equal(oauth.grantType, 'authorization_code');
+  assert.deepEqual(oauth.scope, ['video:read', 'video:write']);
+  assert.deepEqual(oauth.discovery, { serverUrlProp: 'serverUrl', authUrlProp: 'authUrl', tokenUrlProp: 'tokenUrl' });
+  assert.equal(oauth.authUrl, '{authUrl}');
+  assert.equal(oauth.tokenUrl, '{tokenUrl}');
+  assert.equal(oauth.props.serverUrl.defaultValue, 'https://api.zebracat.ai');
+  assert.equal(oauth.props.authUrl.defaultValue, undefined);
+  assert.equal(oauth.props.tokenUrl.defaultValue, undefined);
+});
+
+test('every list loads with an account sign-in as well as a key', async () => {
+  const calls = stub({ 'GET /videos': {}, 'GET /video/types': {}, 'GET /video/languages': {} });
+  const steps = Object.values(zc.zebracat._actions).filter((step) => step.name !== 'custom_api_call');
+  const lists = steps.flatMap((step) => Object.values(step.props)).filter((prop) => prop.type === 'DROPDOWN');
+  assert.ok(lists.length > 0);
+  for (const list of lists) {
+    assert.deepEqual(list.auth.map((one) => one.type), ['SECRET_TEXT', 'OAUTH2']);
+    assert.equal((await list.options({ auth: account })).disabled, false);
+    assert.equal(calls.at(-1).headers['Authorization'], 'Bearer zoa-test');
+    assert.equal((await list.options({ auth: 'sk-test' })).disabled, false);
+    assert.equal(calls.at(-1).headers['X-API-KEY'], 'sk-test');
+  }
+});
+
+test('the custom API call signs in both ways', async () => {
+  const calls = [];
+  zc.httpClient.sendRequest = async (request) => {
+    calls.push(request);
+    return { status: 200, headers: {}, body: {} };
+  };
+  const call = zc.zebracat._actions.custom_api_call;
+  for (const auth of [account, 'sk-test']) {
+    await call.run({ auth, propsValue: { url: { url: 'https://api.zebracat.ai/api/v1/public/videos' }, method: 'GET', headers: {}, queryParams: {} } });
+  }
+  assert.equal(calls[0].headers['Authorization'], 'Bearer zoa-test');
+  assert.equal(calls[1].headers['X-API-KEY'], 'sk-test');
+});
+
+test('the trigger registers and removes its hook with an account sign-in', async () => {
+  const store = memoryStore();
+  const calls = stub({ 'POST /webhooks': { id: 'h1', secret: 'whsec' }, 'DELETE /webhooks/h1': {} });
+  await zc.videoCompleted.onEnable({ auth: account, webhookUrl: 'https://hooks.test/abc', store });
+  await zc.videoCompleted.onDisable({ auth: account, store });
+  assert.deepEqual(calls.map((call) => call.headers['Authorization']), ['Bearer zoa-test', 'Bearer zoa-test']);
+});
+
+test('a key goes in X-API-KEY, an account token in Authorization, never both', () => {
+  assert.deepEqual(zc.authHeaders('sk-a'), { 'X-API-KEY': 'sk-a' });
+  assert.deepEqual(zc.authHeaders({ type: 'SECRET_TEXT', secret_text: 'sk-b' }), { 'X-API-KEY': 'sk-b' });
+  assert.deepEqual(zc.authHeaders(account), { Authorization: 'Bearer zoa-test' });
+});
+
+test('the connection check accepts a working key and explains a refused one', async () => {
+  const { validate } = zc.zebracat.metadata().auth[0];
+  const calls = stub({ 'GET /videos': { videos: [] } });
+  assert.deepEqual(await validate({ auth: 'sk-test' }), { valid: true });
+  assert.equal(calls[0].headers['X-API-KEY'], 'sk-test');
+  refuse(401, {});
+  const refused = await validate({ auth: 'sk-old' });
+  assert.equal(refused.valid, false);
+  assert.match(refused.error, /did not accept this API key/);
+});
+
+test('an account makes a video within its credit limit', async () => {
+  const calls = stub({
+    'GET /videos/v1': planReady,
+    'GET /videos/v1/quote': accountQuote,
+    'POST /videos/v1/generate': { task_id: 'v1', phase: 'generating' },
+  });
+  await zc.generateVideo.run({ auth: account, propsValue: { video_id: 'v1', max_credits: 120 } });
+  assert.equal(calls.length, 3);
+  for (const call of calls) {
+    assert.equal(call.headers['Authorization'], 'Bearer zoa-test');
+    assert.equal(call.headers['X-API-KEY'], undefined);
+    assert.ok(!call.url.includes('zoa-test'));
+  }
+});
+
+for (const [name, auth, quote, limits, message] of [
+  ['account over the limit', account, accountQuote, { max_credits: 119 }, /over your limit of 119/],
+  ['account with only a dollar limit', account, accountQuote, { max_usd: 5 }, /limit in credits/],
+  ['account with an empty limit', account, accountQuote, { max_credits: null }, /limit in credits/],
+  ['account with an unknown price', account, { ...accountQuote, credits: null }, { max_credits: 500 }, /unknown/],
+  ['account short of credits', account, { ...accountQuote, sufficient: false }, { max_credits: 500 }, /do not cover/],
+  ['key with only a credit limit', 'sk-test', goodQuote, { max_credits: 500 }, /limit in US dollars/],
+  ['key with an empty limit', 'sk-test', goodQuote, { max_usd: null }, /limit in US dollars/],
+]) {
+  test(`generate refuses and spends nothing: ${name}`, async () => {
+    const calls = stub({ 'GET /videos/v1': planReady, 'GET /videos/v1/quote': quote });
+    await assert.rejects(
+      zc.generateVideo.run({ auth, propsValue: { video_id: 'v1', ...limits } }),
+      (error) => message.test(error.message) && /Nothing was spent/.test(error.message),
+    );
+    assert.equal(calls.filter((call) => call.method === 'POST').length, 0);
+  });
+}
+
+for (const [name, status, body, message] of [
+  ['ended', 401, {}, /sign-in has ended/],
+  ['out of credits', 402, { reason: 'insufficient_credits', upgrade_url: 'https://x.test/up' }, /credits do not cover this.*x\.test\/up/],
+  ['plan too small', 402, { reason: 'plan_limit' }, /plan does not include this/],
+  ['missing permission', 403, { error: 'insufficient_scope', code: 'insufficient_scope' }, /not allowed to do this/],
+  ['other refusal', 409, { error: 'Plan changed.', hint: 'Fetch it again.' }, /^Plan changed\. Fetch it again\.$/],
+]) {
+  test(`an account error says what to do and hides the token: ${name}`, async () => {
+    refuse(status, body);
+    await assert.rejects(
+      zc.zebracat._actions.list_videos.run({ auth: account, propsValue: {} }),
+      (error) => message.test(error.message) && !error.message.includes('zoa-test') && error.status === status,
+    );
+  });
+}
+
 test('generate sends the plan revision and an idempotency key', async () => {
   const calls = stub({
     'GET /videos/v1': planReady,

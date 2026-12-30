@@ -1,4 +1,4 @@
-import { KEY_PAGE } from './client';
+import { KEY_PAGE, UPGRADE_PAGE } from './client';
 
 export interface Quote {
   usd?: string | null;
@@ -32,6 +32,25 @@ export function checkPrice(quote: Quote | undefined, maxUsd: number): { ok: bool
   // The limit rounds down, so a limit of $2.999 never lets a $3.00 video through.
   if (cents > Math.floor(maxUsd * 100 + 1e-9)) {
     return { ok: false, reason: `The price, $${quote.usd}, is over your limit of $${maxUsd.toFixed(2)}.` };
+  }
+  return { ok: true };
+}
+
+// An account pays in plan credits and its quote has no dollar price, so its limit is in credits.
+export function checkCredits(quote: Quote | undefined, maxCredits: number): { ok: boolean; reason?: string } {
+  if (!quote) return { ok: false, reason: 'Zebracat has no price for this plan yet.' };
+  if (!Number.isFinite(maxCredits) || maxCredits <= 0) {
+    return { ok: false, reason: 'Set a price limit in credits to let this step make the video.' };
+  }
+  const credits = quote.credits;
+  if (typeof credits !== 'number' || !Number.isFinite(credits)) {
+    return { ok: false, reason: 'The price in credits is unknown, so it cannot be checked against your limit.' };
+  }
+  if (!quote.sufficient) {
+    return { ok: false, reason: `Your plan credits do not cover ${credits} credits. Get more at ${UPGRADE_PAGE}.` };
+  }
+  if (credits > maxCredits) {
+    return { ok: false, reason: `The price, ${credits} credits, is over your limit of ${maxCredits}.` };
   }
   return { ok: true };
 }
